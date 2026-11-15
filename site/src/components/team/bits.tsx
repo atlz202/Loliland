@@ -1,15 +1,29 @@
-// Мелкие кирпичики страницы команды: кружок игрока, плашки роли, сложности и статуса.
+// Мелкие кирпичики страницы команды: кружок игрока, плашки роли, сложности и статуса, картинка задания.
 import type { CSSProperties } from 'react'
 import { DIFFICULTY, roleOf, SLOT_LABEL } from '../../data/roles'
-import type { Difficulty, RoleId, Slot } from '../../data/types'
+import type { Difficulty, RoleId, Slot, Task } from '../../data/types'
 import type { MemberColor } from '../../lib/colors'
 import { VIEW_LABEL, type TaskView } from '../../lib/status'
+import { iconUrl } from '../../lib/taskIcons'
 
 /** Кружок с первой буквой ника в цвете игрока. */
 export function Who({ nick, color, size = 'md' }: { nick: string; color?: MemberColor; size?: 'sm' | 'md' | 'lg' }) {
   return (
     <span className={`who who-${size}`} style={{ background: color?.css }} title={nick} aria-label={nick}>
       {nick.slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+/**
+ * Картинка задания: предмет из игры. Пока картинку не достали из клиента, на её месте стоит номер задания.
+ * Размер задаёт класс: sm в строках списков, lg в окне задания, без класса плитка дерева.
+ */
+export function TaskIcon({ task, size, hint }: { task: Task; size?: 'sm' | 'lg'; hint?: boolean }) {
+  const src = iconUrl(task.icon.item)
+  return (
+    <span className={`ticon${size ? ` ticon-${size}` : ''}${src ? '' : ' ticon-none'}`} title={hint ? task.icon.name : undefined}>
+      {src ? <img src={src} alt="" draggable={false} /> : <span className="ticon-num">{task.id}</span>}
     </span>
   )
 }

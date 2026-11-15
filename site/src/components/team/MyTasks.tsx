@@ -6,7 +6,7 @@ import { loadOf, pathOf, questTasksOf, responsible } from '../../lib/plan'
 import { blockersOf, stateOf, subDone, viewOf, type TaskState, type TaskView } from '../../lib/status'
 import { setTaskState } from '../../lib/teamState'
 import { nickOf } from '../../lib/teams'
-import { DiffChip, RoleChip, StatusBadge, Who } from './bits'
+import { DiffChip, RoleChip, StatusBadge, TaskIcon, Who } from './bits'
 import type { TeamCtx } from './ctx'
 
 const SECTIONS: { view: TaskView; title: string; hint: string }[] = [
@@ -57,39 +57,42 @@ export default function MyTasks({ ctx }: { ctx: TeamCtx }) {
           {step ?? '∥'}
         </span>
         <button type="button" className="mytask-main" onClick={(e) => ctx.openTask(task.id, e.currentTarget.closest('.mytask'))}>
-          <span className="mytask-title">
-            <span className="tcard-num">№{task.id}</span> {task.title}
-            {next?.id === task.id && ctx.running && <span className="badge gold">следующий шаг</span>}
-          </span>
-          <span className="mytask-meta">
-            <DiffChip d={task.difficulty} />
-            {task.knowledge && <span title="Нужны знания">🧠</span>}
-            {epoch && (
-              <span className="muted">
-                эпоха {epoch.id}, {epoch.window}
-              </span>
-            )}
-            {task.subtasks.length > 0 && (
-              <span className="muted">
-                подпункты {ticked}/{task.subtasks.length}
-              </span>
-            )}
-            {ctx.running && showStatus && <StatusBadge view={view} />}
-          </span>
-          {view === 'blocked' && ctx.running && (
-            <span className="mytask-wait">
-              Ждёт:{' '}
-              {blockers.map((b, i) => {
-                const who = responsible(plan.tasks[b.id]).filter((m) => team.members.includes(m))
-                return (
-                  <span key={b.id}>
-                    {i > 0 && ', '}№{b.id} «{b.title}»
-                    {who.length > 0 && ` (${b.slots.includes('all') && who.length > 3 ? 'все' : who.map((m) => nickOf(team, m)).join(', ')})`}
-                  </span>
-                )
-              })}
+          <TaskIcon task={task} size="sm" hint />
+          <span className="mytask-text">
+            <span className="mytask-title">
+              <span className="tcard-num">№{task.id}</span> {task.title}
+              {next?.id === task.id && ctx.running && <span className="badge gold">следующий шаг</span>}
             </span>
-          )}
+            <span className="mytask-meta">
+              <DiffChip d={task.difficulty} />
+              {task.knowledge && <span title="Нужны знания">🧠</span>}
+              {epoch && (
+                <span className="muted">
+                  эпоха {epoch.id}, {epoch.window}
+                </span>
+              )}
+              {task.subtasks.length > 0 && (
+                <span className="muted">
+                  подпункты {ticked}/{task.subtasks.length}
+                </span>
+              )}
+              {ctx.running && showStatus && <StatusBadge view={view} />}
+            </span>
+            {view === 'blocked' && ctx.running && (
+              <span className="mytask-wait">
+                Ждёт:{' '}
+                {blockers.map((b, i) => {
+                  const who = responsible(plan.tasks[b.id]).filter((m) => team.members.includes(m))
+                  return (
+                    <span key={b.id}>
+                      {i > 0 && ', '}№{b.id} «{b.title}»
+                      {who.length > 0 && ` (${b.slots.includes('all') && who.length > 3 ? 'все' : who.map((m) => nickOf(team, m)).join(', ')})`}
+                    </span>
+                  )
+                })}
+              </span>
+            )}
+          </span>
         </button>
         {ctx.running && (
           <span className="mytask-act">

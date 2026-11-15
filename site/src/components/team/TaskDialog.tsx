@@ -1,4 +1,4 @@
-// Карточка задания крупно: описание, подпункты, кто делает, что до и после.
+// Карточка задания крупно: картинка и название, описание, подпункты, кто делает, что до и после.
 import { useState } from 'react'
 import type { Task } from '../../data/types'
 import { pathOf, responsible } from '../../lib/plan'
@@ -6,7 +6,7 @@ import { blockersOf, stateOf, subDone, viewOf } from '../../lib/status'
 import { setTaskState, toggleSubtask } from '../../lib/teamState'
 import { nickOf } from '../../lib/teams'
 import Dialog from '../Dialog'
-import { DiffChip, SlotChip, StatusBadge, Who } from './bits'
+import { DiffChip, SlotChip, StatusBadge, TaskIcon, Who } from './bits'
 import type { TeamCtx } from './ctx'
 
 interface Props {
@@ -53,6 +53,7 @@ export default function TaskDialog({ ctx, taskId, from, onClose }: Props) {
       <li key={t.id}>
         <button type="button" className="rel-task" onClick={() => ctx.openTask(t.id)}>
           <StatusBadge view={viewOf(t, progress)} short />
+          <TaskIcon task={t} />
           <span className="rel-num">№{t.id}</span>
           <span className="rel-title">
             {t.title}
@@ -122,7 +123,13 @@ export default function TaskDialog({ ctx, taskId, from, onClose }: Props) {
             {task.knowledge && <span className="badge gold">🧠 нужны знания</span>}
             {ctx.running && <StatusBadge view={view} />}
           </div>
-          <h2>{task.title}</h2>
+          <div className="task-head">
+            <TaskIcon task={task} size="lg" />
+            <div>
+              <h2>{task.title}</h2>
+              <span className="task-item muted small">На значке: {task.icon.name}</span>
+            </div>
+          </div>
         </>
       }
     >

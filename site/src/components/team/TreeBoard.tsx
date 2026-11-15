@@ -2,14 +2,16 @@
 // Время идёт снизу вверх: эпохи, а внутри эпохи ряды. Слева направо идут направления.
 // Задание всегда стоит выше тех, от которых зависит, поэтому и связи, и путь игрока смотрят только вверх.
 // Рамка карточки — цвет того, кто делает.
+// У дерева два вида: «Значки» (плитка с картинкой предмета из игры, название при наведении) и «Карточки» (текст).
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { roleOf, SLOT_LABEL } from '../../data/roles'
 import type { Epoch, Slot, Task } from '../../data/types'
 import { frameCss } from '../../lib/colors'
 import { pathOf, responsible } from '../../lib/plan'
 import { stateOf, summarize, VIEW_LABEL, viewOf } from '../../lib/status'
+import { iconUrl } from '../../lib/taskIcons'
 import { nickOf } from '../../lib/teams'
-import { DiffChip, Who } from './bits'
+import { DiffChip, TaskIcon, Who } from './bits'
 import type { TeamCtx } from './ctx'
 
 interface Box {
@@ -69,17 +71,26 @@ function pathSegment(a: Box, b: Box): [number, number, number, number] | null {
   return [ax + dx * ta, ay + dy * ta, ax + dx * (1 - tb), ay + dy * (1 - tb)]
 }
 
-const ZOOM_MIN = 0.15
+/** Самый мелкий масштаб: с ним дерево из плиток целиком помещается и в окно телефона. */
+const ZOOM_MIN = 0.1
 const ZOOM_MAX = 1.5
 /** Ступени кнопок «−» и «+». */
-const ZOOM_STEPS = [0.15, 0.2, 0.25, 0.3, 0.37, 0.45, 0.55, 0.7, 0.85, 1, 1.2, 1.5]
+const ZOOM_STEPS = [0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.37, 0.45, 0.55, 0.7, 0.85, 1, 1.2, 1.5]
 /** Мельче этого текст карточки не прочитать, поэтому карточка сжимается в строку: номер и начало названия. */
 const FAR_BELOW = 0.66
+/** Ряд плиток ниже ряда карточек, поэтому в виде «Значки» подпись эпохи перестаёт помещаться раньше и сжимается уже здесь. */
+const FAR_ICONS_BELOW = 0.8
+/** Мельче этого картинку на плитке уже не разглядеть, поэтому подсказка показывает её крупно. */
+const TIP_ICON_BELOW = 0.7
 /** Сколько шагов даётся на подбор масштаба «Целиком». Последние три шага масштаб только уменьшают. */
 const FIT_STEPS = 8
 /** Длина линейки в пикселях доски, см. toLocal. */
 const RULER = 200
 const ZOOM_KEY = 'treeZoom'
+const LOOK_KEY = 'treeView'
+
+/** Вид дерева: плитки с картинками предметов или карточки с текстом. */
+type Look = 'icons' | 'cards'
 
 /** Старые браузеры не знают свойства zoom: там дерево остаётся обычного размера, а кнопки масштаба не показываются. */
 const CAN_ZOOM = typeof CSS !== 'undefined' && CSS.supports('zoom', '0.5')
@@ -93,6 +104,14 @@ function savedZoom(): number {
     return z >= ZOOM_MIN && z <= ZOOM_MAX ? z : 1
   } catch {
     return 1
+  }
+}
+
+function savedLook(): Look {
+  try {
+    return localStorage.getItem(LOOK_KEY) === 'cards' ? 'cards' : 'icons'
+  } catch {
+    return 'icons'
   }
 }
 
@@ -141,7 +160,11 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
   const shownZoom = useRef(zoom)
   const askedZoom = useRef(zoom)
   const anchor = useRef<Anchor | null>(null)
-  const far = zoom < FAR_BELOW
+  const [look, setLook] = useState<Look>(savedLook)
+  const icons = look === 'icons'
+  /** Подсказка с названием над плиткой. Координаты в окне браузера: так её не обрезают края дерева. */
+  const [tip, setTip] = useState<{ id: number; x: number; y: number; below: boolean } | null>(null)
+  const far = zoom < (icons ? FAR_ICONS_BELOW : FAR_BELOW)
 
   // Чей путь показан. Пока человек не выбрал сам, показываем его собственный, если у него есть задания.
   const focus = useMemo(() => {
@@ -182,6 +205,9 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
     if (plan && focus) pathOf(plan, catalog, focus).forEach((t, i) => map.set(t.id, i + 1))
     return map
   }, [plan, focus, catalog])
+
+  /** Скольким заданиям картинку ещё не достали из игры: у них на плитке стоит номер. */
+  const missing = useMemo(() => catalog.tasks.filter((t) => !iconUrl(t.icon.item)).length, [catalog])
 
   const counts = useMemo(() => {
     const out: Record<string, number> = {}
@@ -251,45 +277,64 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
     view.scrollTop = (b.y + b.h) * shownZoom.current - view.clientHeight + 14
   }, [boxes, sum.epoch, maxHeight, toLocal])
 
+  /**
+   * Запомнить точку дерева под курсором (или в середине окна), чтобы после смены масштаба или вида вернуть её на место.
+   * Точка запоминается относительно ближайшей карточки: ряды при перестройке меняют высоту неравномерно.
+   */
+  const holdPoint = useCallback(
+    (at?: { x: number; y: number }) => {
+      const view = scrollRef.current
+      const local = toLocal()
+      if (!view || !local) return
+      const px = at ? at.x : view.clientWidth / 2
+      const py = at ? at.y : view.clientHeight / 2
+      const x = (view.scrollLeft + px) / shownZoom.current
+      const y = (view.scrollTop + py) / shownZoom.current
+      let best: Anchor | null = null
+      let bestDist = Infinity
+      for (const [id, el] of cards.current) {
+        const b = local(el)
+        if (!b.w || !b.h) continue
+        const cx = Math.min(Math.max(x, b.x), b.x + b.w)
+        const cy = Math.min(Math.max(y, b.y), b.y + b.h)
+        const dist = (x - cx) ** 2 + (y - cy) ** 2
+        if (dist < bestDist) {
+          bestDist = dist
+          best = { id, u: (cx - b.x) / b.w, v: (cy - b.y) / b.h, dx: x - cx, dy: y - cy, px, py }
+        }
+      }
+      anchor.current = best
+    },
+    [toLocal],
+  )
+
   /** Сменить масштаб. Точка под курсором (или середина окна дерева) остаётся на месте. */
   const zoomTo = useCallback(
     (next: number, at?: { x: number; y: number }) => {
       const z = clampZoom(next)
       setFitting(0)
       if (z === askedZoom.current) return
-      const view = scrollRef.current
-      const local = toLocal()
-      // Запоминаем точку относительно ближайшей карточки: при смене масштаба ряды меняют высоту неравномерно.
+      setTip(null)
       // Если прошлый масштаб ещё не отрисован, точка уже запомнена по тому, что сейчас на экране.
-      if (view && local && askedZoom.current === shownZoom.current) {
-        const px = at ? at.x : view.clientWidth / 2
-        const py = at ? at.y : view.clientHeight / 2
-        const x = (view.scrollLeft + px) / shownZoom.current
-        const y = (view.scrollTop + py) / shownZoom.current
-        let best: Anchor | null = null
-        let bestDist = Infinity
-        for (const [id, el] of cards.current) {
-          const b = local(el)
-          if (!b.w || !b.h) continue
-          const cx = Math.min(Math.max(x, b.x), b.x + b.w)
-          const cy = Math.min(Math.max(y, b.y), b.y + b.h)
-          const dist = (x - cx) ** 2 + (y - cy) ** 2
-          if (dist < bestDist) {
-            bestDist = dist
-            best = { id, u: (cx - b.x) / b.w, v: (cy - b.y) / b.h, dx: x - cx, dy: y - cy, px, py }
-          }
-        }
-        anchor.current = best
-      }
+      if (askedZoom.current === shownZoom.current) holdPoint(at)
       askedZoom.current = z
       // Вернулись к масштабу, который и так на экране: перерисовки не будет, точка не понадобится.
       if (z === shownZoom.current) anchor.current = null
       setZoom(z)
     },
-    [toLocal],
+    [holdPoint],
   )
 
-  // После смены масштаба возвращаем запомненную точку на её место в окне.
+  /** Сменить вид дерева. Задание из середины окна остаётся в середине. */
+  const switchLook = (next: Look) => {
+    if (next === look) return
+    setFitting(0)
+    setTip(null)
+    if (askedZoom.current === shownZoom.current) holdPoint()
+    setLook(next)
+  }
+
+  // После смены масштаба или вида возвращаем запомненную точку на её место в окне.
   useLayoutEffect(() => {
     shownZoom.current = zoom
     const a = anchor.current
@@ -301,7 +346,7 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
     const b = local(el)
     view.scrollLeft = (b.x + a.u * b.w + a.dx) * zoom - a.px
     view.scrollTop = (b.y + a.v * b.h + a.dy) * zoom - a.py
-  }, [zoom, toLocal])
+  }, [zoom, look, toLocal])
 
   // «Целиком»: подбираем масштаб, при котором дерево помещается в окно без прокрутки.
   // Каждый шаг меряет, что получилось на прошлом. Сначала масштаб можно и увеличивать, под конец только уменьшать.
@@ -337,6 +382,29 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
       // Без памяти браузера масштаб просто не запомнится.
     }
   }, [zoom])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOOK_KEY, look)
+    } catch {
+      // Без памяти браузера вид просто не запомнится.
+    }
+  }, [look])
+
+  // Подсказка стоит на месте в окне, поэтому при прокрутке страницы её нужно убрать: плитка из-под неё уезжает.
+  useEffect(() => {
+    const hide = () => setTip(null)
+    window.addEventListener('scroll', hide, { passive: true })
+    return () => window.removeEventListener('scroll', hide)
+  }, [])
+
+  /** Показать подсказку над плиткой, а у самого верха окна под ней. */
+  const showTip = (id: number, el: HTMLElement) => {
+    const r = el.getBoundingClientRect()
+    const below = r.top < 96
+    const x = Math.min(Math.max(r.left + r.width / 2, 160), Math.max(160, window.innerWidth - 160))
+    setTip({ id, x, y: below ? r.bottom + 8 : r.top - 8, below })
+  }
 
   // Ctrl и колесо мыши (или щипок на тачпаде) меняют масштаб дерева, а не всей страницы.
   useEffect(() => {
@@ -381,6 +449,8 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
   }, [plan, focus, catalog, boxes])
 
   const current = sum.epoch ? catalog.epochs.find((e) => e.id === sum.epoch) : null
+  const tipTask = tip ? catalog.taskById.get(tip.id) : undefined
+  const tipPeople = tipTask ? responsible(plan?.tasks[tipTask.id]).filter((m) => team.members.includes(m)) : []
   const focusStops = focus ? colors[focus]?.stops ?? [] : []
 
   return (
@@ -404,6 +474,14 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
             ))}
         </div>
         <div className="tree-tools">
+          <div className="seg slim" role="group" aria-label="Вид дерева">
+            <button type="button" className={icons ? 'active' : ''} aria-pressed={icons} onClick={() => switchLook('icons')} title="Плитки с картинками предметов из игры">
+              Значки
+            </button>
+            <button type="button" className={icons ? '' : 'active'} aria-pressed={!icons} onClick={() => switchLook('cards')} title="Карточки с названиями заданий">
+              Карточки
+            </button>
+          </div>
           {CAN_ZOOM && (
             <div className="zoom" role="group" aria-label="Масштаб дерева">
               <button
@@ -443,9 +521,11 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
           <label className="check">
             <input type="checkbox" checked={links} onChange={(e) => setLinks(e.target.checked)} /> Связи
           </label>
-          <label className="check">
-            <input type="checkbox" checked={dense} onChange={(e) => setDense(e.target.checked)} /> Компактно
-          </label>
+          {!icons && (
+            <label className="check">
+              <input type="checkbox" checked={dense} onChange={(e) => setDense(e.target.checked)} /> Компактно
+            </label>
+          )}
         </div>
       </div>
 
@@ -482,9 +562,9 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
         <p className="tree-note">Это весь путь сборки. Кто что делает, станет видно, когда капитан запустит раздачу ролей.</p>
       )}
 
-      <div className="board-scroll" ref={scrollRef} style={{ maxHeight: maxHeight ?? undefined }}>
+      <div className="board-scroll" ref={scrollRef} style={{ maxHeight: maxHeight ?? undefined }} onScroll={() => setTip(null)}>
         <div
-          className={`board${dense ? ' dense' : ''}${far ? ' far' : ''}${hover !== null ? ' hovering' : ''}`}
+          className={`board ${look}${!icons && dense ? ' dense' : ''}${far ? ' far' : ''}${hover !== null ? ' hovering' : ''}`}
           ref={boardRef}
           style={
             {
@@ -595,7 +675,13 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
             const mine = focus ? people.includes(focus) : false
             const frame = frameCss(people.map((m) => colors[m]).filter(Boolean))
             const step = steps.get(task.id)
+            const stepBadge = step !== undefined && (
+              <span className="tcard-step" style={{ background: focus ? colors[focus]?.css : undefined }}>
+                {step}
+              </span>
+            )
             const everyone = task.slots.includes('all')
+            const label = ctx.running ? `№${task.id}. ${task.title}. ${VIEW_LABEL[view]}` : `№${task.id}. ${task.title}`
             const cls = ['tcard', `v-${ctx.running ? view : 'plain'}`, frame ? 'framed' : '', mine ? 'lit' : '', focus && !mine ? 'dim' : '', step ? 'stepped' : '']
             if (hover !== null && (hover === task.id || task.deps.includes(hover) || task.opens.includes(hover))) cls.push('near')
             return (
@@ -613,64 +699,87 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
                     if (el) cards.current.set(task.id, el)
                     else cards.current.delete(task.id)
                   }}
-                  onClick={(e) => ctx.openTask(task.id, e.currentTarget)}
-                  onMouseEnter={() => setHover(task.id)}
-                  onMouseLeave={() => setHover((h) => (h === task.id ? null : h))}
-                  title={ctx.running ? `№${task.id}. ${task.title}. ${VIEW_LABEL[view]}` : `№${task.id}. ${task.title}`}
+                  onClick={(e) => {
+                    setTip(null)
+                    ctx.openTask(task.id, e.currentTarget)
+                  }}
+                  onMouseEnter={(e) => {
+                    setHover(task.id)
+                    if (icons) showTip(task.id, e.currentTarget)
+                  }}
+                  onMouseLeave={() => {
+                    setHover((h) => (h === task.id ? null : h))
+                    setTip((t) => (t?.id === task.id ? null : t))
+                  }}
+                  // С клавиатуры подсказка тоже нужна, а после нажатия мышью или пальцем нет: там она мешала бы.
+                  onFocus={(e) => {
+                    if (icons && e.currentTarget.matches(':focus-visible')) showTip(task.id, e.currentTarget)
+                  }}
+                  onBlur={() => setTip((t) => (t?.id === task.id ? null : t))}
+                  // В значках название показывает своя подсказка, поэтому обычную подсказку браузера там не дублируем.
+                  title={icons ? undefined : label}
+                  aria-label={icons ? label : undefined}
                 >
-                  <span className="tcard-top">
-                    <span className="tcard-num">
-                      <span className="no">№</span>
-                      {task.id}
-                    </span>
-                    <DiffChip d={task.difficulty} />
-                    {task.knowledge && (
-                      <span className="brain" title="Нужны знания">
-                        🧠
-                      </span>
-                    )}
-                    {ctx.running && view !== 'blocked' && (
-                      <span className={`tcard-state s-${view}`}>
-                        {view === 'done' ? (
-                          '✓'
-                        ) : (
-                          <>
-                            <i aria-hidden />
-                            <span className="st-text">{view === 'doing' ? 'в работе' : 'можно'}</span>
-                          </>
-                        )}
-                      </span>
-                    )}
-                    {step !== undefined && (
-                      <span className="tcard-step" style={{ background: focus ? colors[focus]?.css : undefined }}>
-                        {step}
-                      </span>
-                    )}
-                  </span>
-                  <span className="tcard-title">{task.title}</span>
-                  <span className="tcard-foot">
-                    <span className="tcard-slots">
-                      {task.slots.map((s) => (
-                        <span key={s} className="slot" style={{ '--c': slotColor(s) } as CSSProperties}>
-                          {slotShort(s)}
+                  {icons ? (
+                    <>
+                      <TaskIcon task={task} />
+                      <span className="tile-num">{task.id}</span>
+                      {ctx.running && view !== 'blocked' && <span className={`tcard-state s-${view}`}>{view === 'done' ? '✓' : <i aria-hidden />}</span>}
+                      {stepBadge}
+                    </>
+                  ) : (
+                    <>
+                      <span className="tcard-top">
+                        <span className="tcard-num">
+                          <span className="no">№</span>
+                          {task.id}
                         </span>
-                      ))}
-                    </span>
-                    {people.length > 0 && (
-                      <span className="tcard-who">
-                        {everyone && people.length > 3 ? (
-                          <span className="muted">все</span>
-                        ) : (
-                          <>
-                            {people.slice(0, 3).map((m) => (
-                              <Who key={m} nick={nickOf(team, m)} color={colors[m]} size="sm" />
-                            ))}
-                            {people.length > 3 && <span className="muted">+{people.length - 3}</span>}
-                          </>
+                        <DiffChip d={task.difficulty} />
+                        {task.knowledge && (
+                          <span className="brain" title="Нужны знания">
+                            🧠
+                          </span>
+                        )}
+                        {ctx.running && view !== 'blocked' && (
+                          <span className={`tcard-state s-${view}`}>
+                            {view === 'done' ? (
+                              '✓'
+                            ) : (
+                              <>
+                                <i aria-hidden />
+                                <span className="st-text">{view === 'doing' ? 'в работе' : 'можно'}</span>
+                              </>
+                            )}
+                          </span>
+                        )}
+                        {stepBadge}
+                      </span>
+                      <span className="tcard-title">{task.title}</span>
+                      <span className="tcard-foot">
+                        <span className="tcard-slots">
+                          {task.slots.map((s) => (
+                            <span key={s} className="slot" style={{ '--c': slotColor(s) } as CSSProperties}>
+                              {slotShort(s)}
+                            </span>
+                          ))}
+                        </span>
+                        {people.length > 0 && (
+                          <span className="tcard-who">
+                            {everyone && people.length > 3 ? (
+                              <span className="muted">все</span>
+                            ) : (
+                              <>
+                                {people.slice(0, 3).map((m) => (
+                                  <Who key={m} nick={nickOf(team, m)} color={colors[m]} size="sm" />
+                                ))}
+                                {people.length > 3 && <span className="muted">+{people.length - 3}</span>}
+                              </>
+                            )}
+                          </span>
                         )}
                       </span>
-                    )}
-                  </span>
+                    </>
+                  )}
                 </button>
               </div>
             )
@@ -678,13 +787,40 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
         </div>
       </div>
 
+      {tip && tipTask && (
+        <div className={`tree-tip${tip.below ? ' below' : ''}`} style={{ left: tip.x, top: tip.y }} role="tooltip">
+          {zoom < TIP_ICON_BELOW && iconUrl(tipTask.icon.item) && <TaskIcon task={tipTask} />}
+          <span className="tree-tip-text">
+            <b>
+              №{tipTask.id}. {tipTask.title}
+            </b>
+            <span>
+              {tipTask.slots.map(slotShort).join(', ')}
+              {tipPeople.length > 0 && ` · ${tipTask.slots.includes('all') && tipPeople.length > 3 ? 'делают все' : tipPeople.map((m) => nickOf(team, m)).join(', ')}`}
+              {ctx.running && ` · ${VIEW_LABEL[viewOf(tipTask, progress)]}`}
+            </span>
+          </span>
+        </div>
+      )}
+
       <div className="tree-legend muted small">
-        <span>
-          Сложность: <DiffChip d="L" /> лёгкая <DiffChip d="M" /> средняя <DiffChip d="H" /> сложная <DiffChip d="X" /> суперсложная
-        </span>
-        <span>🧠 нужны знания</span>
-        <span>Рамка карточки: цвет того, кто делает</span>
-        <span>Тонкие линии: что после чего, всегда снизу вверх. Наведи на карточку, чтобы увидеть её связи</span>
+        {icons ? (
+          <>
+            <span>Картинка: предмет из игры, у каждого задания свой. Наведи, чтобы увидеть название и связи, нажми, чтобы открыть описание и подпункты</span>
+            {missing > 0 && <span>Число вместо картинки: её ещё не достали из игры ({missing} из {catalog.tasks.length})</span>}
+            <span>Рамка плитки: цвет того, кто делает</span>
+            <span>Тонкие линии: что после чего, всегда снизу вверх</span>
+          </>
+        ) : (
+          <>
+            <span>
+              Сложность: <DiffChip d="L" /> лёгкая <DiffChip d="M" /> средняя <DiffChip d="H" /> сложная <DiffChip d="X" /> суперсложная
+            </span>
+            <span>🧠 нужны знания</span>
+            <span>Рамка карточки: цвет того, кто делает</span>
+            <span>Тонкие линии: что после чего, всегда снизу вверх. Наведи на карточку, чтобы увидеть её связи</span>
+          </>
+        )}
         {focus && <span>Пунктир со стрелками и цифры: путь игрока по порядку</span>}
         {CAN_ZOOM && <span>Масштаб: кнопки «−» и «+» или колесо мыши с зажатым Ctrl</span>}
         {ctx.running && (
@@ -696,6 +832,7 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
               <i /> в работе
             </span>{' '}
             <span className="tcard-state s-done">✓</span> готово
+            {icons && ', блёклая картинка ждёт других заданий'}
           </span>
         )}
       </div>

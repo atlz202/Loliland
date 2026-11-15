@@ -116,6 +116,8 @@ def main():
         with zipfile.ZipFile(index[hits[0]]) as z:
             img = Image.open(io.BytesIO(z.read(hits[0]))).convert('RGBA')
         img = frame(img, int(number or 0))
+        # Из файла игры берутся только сами пиксели: цветовой профиль и прочие служебные вставки на сайт не идут.
+        img = Image.frombytes('RGBA', img.size, img.tobytes())
         img.save(os.path.join(OUT, icon_file(item)), 'PNG', optimize=True)
         done[item] = img
 

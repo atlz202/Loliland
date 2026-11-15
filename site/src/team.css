@@ -55,6 +55,7 @@ div.warn p:last-child { margin: 0; }
 .seg button { background: none; border: 0; color: var(--muted); padding: .3rem .7rem; font: inherit; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.active { background: var(--accent); color: #111; font-weight: 700; }
+.seg.slim button { padding: .2rem .6rem; font-size: .85rem; }
 .inline { display: inline-flex; align-items: center; gap: .45rem; font-size: .9rem; color: var(--muted); }
 input.num { width: 5.2rem; padding: .35rem .5rem; }
 
@@ -153,7 +154,8 @@ main:has(.team-page) { max-width: 1800px; padding-top: 1.2rem; padding-bottom: 1
    и остаются обычного размера. --lw делает линии толще в мелком масштабе. */
 .board { --label-w: 124px; --col-min: 168px; --iz: 1; --lw: 1; position: relative; display: grid; width: 100%; }
 .board.dense { --label-w: 92px; --col-min: 106px; }
-.board.far { --col-min: 52px; }
+.board.cards.far { --col-min: 52px; }
+.board.icons { --col-min: 78px; }
 /* Слой линий всегда ровно по размеру доски: так он не растягивает прокрутку, пока карточки перестраиваются. */
 .board-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: visible; }
 /* Линейка известной длины: по ней дерево узнаёт, как браузер считает размеры внутри zoom. */
@@ -264,25 +266,76 @@ main:has(.team-page) { max-width: 1800px; padding-top: 1.2rem; padding-bottom: 1
 .board.dense .board-epoch { font-size: .7rem; }
 
 /* Мелкий масштаб: карточка в одну строку, номер и начало названия. Полное название видно при наведении. */
-.board.far .board-slot { padding: 3px 5px; }
-.board.far .board-slot.low { padding-bottom: 8px; }
-.board.far .board-slot.high { padding-top: 8px; }
-.board.far .tcard { flex-direction: row; align-items: center; gap: 8px; padding: 1px 8px; border-radius: 7px; font-size: 24px; line-height: 1.15; }
-.board.far .tcard-top { display: contents; }
-.board.far .tcard-num { font-size: inherit; font-weight: 700; color: var(--text); }
-.board.far .tcard-num .no, .board.far .diff, .board.far .brain, .board.far .tcard-foot, .board.far .st-text { display: none; }
-.board.far .tcard-title { display: block; flex: 1 1 0; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: 19px; font-weight: 400; color: #aab4bf; }
-.board.far .tcard-state { order: 2; margin-left: 0; font-size: 20px; }
-.board.far .tcard-state i { display: inline-block; width: 12px; height: 12px; }
-.board.far .tcard-step {
+.board.cards.far .board-slot { padding: 3px 5px; }
+.board.cards.far .board-slot.low { padding-bottom: 8px; }
+.board.cards.far .board-slot.high { padding-top: 8px; }
+.board.cards.far .tcard { flex-direction: row; align-items: center; gap: 8px; padding: 1px 8px; border-radius: 7px; font-size: 24px; line-height: 1.15; }
+.board.cards.far .tcard-top { display: contents; }
+.board.cards.far .tcard-num { font-size: inherit; font-weight: 700; color: var(--text); }
+.board.cards.far .tcard-num .no, .board.cards.far .diff, .board.cards.far .brain, .board.cards.far .tcard-foot, .board.cards.far .st-text { display: none; }
+.board.cards.far .tcard-title { display: block; flex: 1 1 0; min-width: 0; white-space: nowrap; text-overflow: ellipsis; font-size: 19px; font-weight: 400; color: #aab4bf; }
+.board.cards.far .tcard-state { order: 2; margin-left: 0; font-size: 20px; }
+.board.cards.far .tcard-state i { display: inline-block; width: 12px; height: 12px; }
+.board.cards.far .tcard-step {
   position: static; order: 3; flex: none; min-width: 30px; height: 30px; padding: 0 7px; border-radius: 15px;
   font-size: 20px; box-shadow: none;
 }
-.board.far .tcard.v-done { background: #17382a; }
-.board.far .tcard.v-doing { background: #4a3a12; }
-.board.far .tcard.v-ready { background: #18304d; }
+.board.cards.far .tcard.v-done { background: #17382a; }
+.board.cards.far .tcard.v-doing { background: #4a3a12; }
+.board.cards.far .tcard.v-ready { background: #18304d; }
 .board.far .board-epoch-in { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 .35rem; padding: .15rem .4rem; }
 .board.far .epoch-count { margin-top: 0; }
+
+/* ---------- Вид «Значки» ---------- */
+/* Картинка задания: предмет из игры. Текстуры маленькие (16 или 32 пикселя), поэтому растягиваются без сглаживания. */
+.ticon { display: grid; place-items: center; flex: none; width: 48px; height: 48px; }
+.ticon img { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+/* Пока картинку не достали из игры, на её месте номер задания. */
+.ticon-num { font-size: 1.5rem; font-weight: 700; line-height: 1; color: #8b97a5; font-variant-numeric: tabular-nums; }
+.ticon-sm { width: 32px; height: 32px; }
+/* В списках номер задания написан рядом, поэтому место под картинку, которой ещё нет, показано пустой рамкой. */
+.ticon-sm.ticon-none, .rel-task .ticon-none { border: 1px dashed #3a4654; border-radius: 7px; }
+.ticon-sm .ticon-num, .rel-task .ticon-num { display: none; }
+.ticon-lg { width: 64px; height: 64px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); padding: 7px; }
+.ticon-lg .ticon-num { font-size: 1.7rem; }
+
+/* Плитка вместо карточки с текстом. Название показывает подсказка при наведении, остальное открывается по нажатию. */
+.board.icons .board-slot { justify-content: center; align-items: center; padding: 5px 4px; }
+.board.icons .board-slot.low { padding-bottom: 10px; }
+.board.icons .board-slot.high { padding-top: 10px; }
+.board.icons .tcard { flex: none; width: 62px; height: 62px; padding: 0; align-items: center; justify-content: center; border-radius: 12px; }
+.tile-num {
+  position: absolute; left: 3px; bottom: 2px; padding: 0 3px; border-radius: 4px; background: rgba(11, 14, 18, .78);
+  font-size: .58rem; line-height: 1.35; color: #c5ced8; font-variant-numeric: tabular-nums;
+}
+.ticon-none + .tile-num { display: none; }
+.board.icons .tcard-state { position: absolute; top: 3px; left: 5px; margin: 0; font-size: .6rem; line-height: 1; }
+.board.icons .tcard-state i { display: inline-block; width: 8px; height: 8px; box-shadow: 0 0 0 2px rgba(11, 14, 18, .78); }
+.board.icons .tcard-state.s-done { font-size: .8rem; text-shadow: 0 0 3px #0b0e12, 0 0 3px #0b0e12; }
+.board.icons .tcard-state.s-doing i { animation: pulse 1.6s ease-in-out infinite; }
+/* Задание, которое ждёт других, блёклое: сразу видно, что можно брать сейчас. */
+.board.icons .tcard.v-blocked .ticon { filter: saturate(.3) brightness(.75); }
+.board.icons .tcard.v-blocked:hover .ticon, .board.icons .tcard.v-blocked.near .ticon { filter: none; }
+.board.icons .tcard.v-done { background: #17382a; }
+.board.icons .tcard.v-doing { background: #4a3a12; }
+.board.icons .tcard.v-ready { background: #18304d; }
+/* В мелком масштабе номер шага и номер задания крупнее, иначе их не разобрать. */
+.board.icons.far .ticon-num { font-size: 1.9rem; }
+.board.icons.far .tcard-step { top: -12px; right: -12px; min-width: 30px; height: 30px; padding: 0 7px; border-radius: 15px; font-size: 20px; }
+.board.icons.far .tile-num { display: none; }
+@media (prefers-reduced-motion: reduce) { .board.icons .tcard-state.s-doing i { animation: none; } }
+
+/* Подсказка над плиткой. Стоит в координатах окна, поэтому её не обрезают края дерева.
+   В мелком масштабе слева от названия стоит картинка задания в полном размере. */
+.tree-tip {
+  position: fixed; z-index: 30; transform: translate(-50%, -100%); max-width: 300px; pointer-events: none;
+  display: flex; align-items: center; gap: .6rem; padding: .4rem .65rem; border-radius: 8px; border: 1px solid #3a4654; background: #1b222b;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .55); font-size: .8rem; line-height: 1.3; text-align: center;
+}
+.tree-tip.below { transform: translate(-50%, 0); }
+.tree-tip-text { display: grid; gap: 2px; min-width: 0; }
+.tree-tip-text span { color: var(--muted); font-size: .72rem; }
+.tree-tip .ticon + .tree-tip-text { text-align: left; }
 
 .dep { fill: none; stroke: #4a5766; stroke-width: calc(1.3px * var(--lw)); opacity: .7; transition: opacity .15s; }
 .board.hovering .dep { opacity: .12; }
@@ -301,6 +354,9 @@ main:has(.team-page) { max-width: 1800px; padding-top: 1.2rem; padding-bottom: 1
 
 /* ---------- Карточка задания ---------- */
 .task-meta { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.task-head { display: flex; align-items: center; gap: .8rem; margin-top: .5rem; }
+.task-head h2 { margin: 0; }
+.task-item { display: block; margin-top: .15rem; }
 .task-meta .badge { margin-left: 0; }
 .task-meta .diff { font-size: .74rem; padding: .05rem .45rem; }
 .task-text { font-size: 1rem; }
@@ -321,6 +377,7 @@ main:has(.team-page) { max-width: 1800px; padding-top: 1.2rem; padding-bottom: 1
 .rel-task:hover { border-color: var(--line); }
 .rel-task .status { padding: 0 .3rem; }
 .rel-num { color: var(--muted); font-size: .8rem; }
+.rel-task .ticon { width: 24px; height: 24px; }
 .rel-title { flex: 1; min-width: 0; }
 .rel-who { display: inline-flex; gap: 2px; flex: none; }
 .guide-stub { border: 1px dashed var(--line); border-radius: 8px; padding: .8rem; color: var(--muted); text-align: center; font-size: .85rem; }
@@ -341,7 +398,8 @@ main:has(.team-page) { max-width: 1800px; padding-top: 1.2rem; padding-bottom: 1
   width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
   font-weight: 800; font-size: .82rem; color: #10141a; background: #6b7888;
 }
-.mytask-main { display: flex; flex-direction: column; gap: .25rem; min-width: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mytask-main { display: flex; align-items: center; gap: .7rem; min-width: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mytask-text { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
 .mytask-title { font-weight: 600; }
 .mytask-title .badge { font-weight: 400; }
 .mytask-meta { display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: center; font-size: .8rem; }

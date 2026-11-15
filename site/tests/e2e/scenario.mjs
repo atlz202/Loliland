@@ -6,6 +6,7 @@
 //   node tests/e2e/scenario.mjs
 //
 // Скриншоты складываются в tests/e2e/shots (папка не попадает в репозиторий).
+import { readdirSync } from 'node:fs'
 import { BASE, check, chromium, fillRegistration, login, newPlayer, problems, register, resetEmulators, shot, treeGeometry } from './lib.mjs'
 
 const step = (title) => console.log(`\n${title}`)
@@ -14,6 +15,8 @@ const member = (p, nick) => p.page.locator(`li[data-member="${nick}"]`)
 const role = (p, id) => p.page.locator(`[data-role="${id}"]`)
 const card = (p, id) => p.page.locator(`.tcard[data-task="${id}"]`)
 const tab = (p, name) => p.page.locator('.tabs.big button', { hasText: name })
+/** Сколько картинок заданий уже достали из игры. У остальных заданий на плитке пока стоит номер. */
+const PICTURES = readdirSync(new URL('../../src/assets/icons/', import.meta.url)).filter((f) => f.endsWith('.png')).length
 
 await resetEmulators()
 const browser = await chromium.launch()
@@ -35,6 +38,23 @@ try {
   check((await cap.page.locator('.tcard').count()) === 84, 'в дереве 84 задания')
   await settle(cap, 800)
   check((await cap.page.locator('.board-svg path.dep').count()) === 70, 'нарисовано 70 связей')
+  // Дерево открывается плитками: на каждой картинка предмета из игры, а пока её не достали, номер задания.
+  await cap.page.waitForFunction(() => [...document.querySelectorAll('.tcard .ticon img')].every((img) => img.complete))
+  const tiles = await cap.page.evaluate(() => ({
+    icons: document.querySelector('.board').classList.contains('icons'),
+    shown: [...document.querySelectorAll('.tcard .ticon img')].filter((img) => img.naturalWidth > 0).length,
+    numbers: document.querySelectorAll('.tcard .ticon-num').length,
+    titles: document.querySelectorAll('.tcard-title').length,
+  }))
+  check(tiles.icons && tiles.titles === 0, 'дерево открывается плитками с картинками, без текста')
+  check(tiles.shown === PICTURES && tiles.numbers === 84 - PICTURES, `картинки загрузились у ${PICTURES} заданий из 84, у остальных стоит номер`)
+  const tip = cap.page.locator('.tree-tip')
+  await card(cap, 4).hover()
+  await tip.waitFor()
+  const name4 = await card(cap, 4).getAttribute('aria-label')
+  check(name4.startsWith('№4. ') && (await tip.locator('b').textContent()) === name4, `наведение на плитку показывает название задания: «${name4}»`)
+  await cap.page.mouse.move(5, 5)
+  await tip.waitFor({ state: 'detached' })
   await shot(cap, '01-team-gathering')
 
   step('2. Второй игрок входит по ID')
@@ -152,7 +172,7 @@ try {
   await shot(cap, '08-tree-captain')
 
   // ---------- Дерево: стрелки и масштаб ----------
-  step('8. Дерево: стрелки смотрят только вверх, масштаб меняется')
+  step('8. Дерево: стрелки смотрят только вверх, масштаб и вид меняются')
   let tree = await treeGeometry(cap.page)
   check(tree.deps === 70 && tree.depsDown.length === 0, 'все 70 связей идут снизу вверх')
   check(tree.depsOff.length === 0, 'концы связей стоят на своих карточках')
@@ -191,8 +211,13 @@ try {
   await settle(cap, 400)
   tree = await treeGeometry(cap.page)
   check(tree.overflowX <= 1 && tree.overflowY <= 1, `«Целиком» показывает всё дерево без прокрутки (масштаб ${tree.zoom})`)
-  check(tree.far && tree.depsOff.length === 0 && tree.depsDown.length === 0 && tree.routeDown.length === 0, 'в мелком масштабе карточки сжаты в строку, линии на месте и смотрят вверх')
+  check(tree.far && tree.depsOff.length === 0 && tree.depsDown.length === 0 && tree.routeDown.length === 0, 'в мелком масштабе линии на месте и смотрят вверх')
+  // Картинку на мелкой плитке не разглядеть, поэтому подсказка показывает её в полном размере.
+  await card(cap, 1).hover()
+  await tip.locator('.ticon img').waitFor()
+  check(true, 'в мелком масштабе подсказка показывает картинку задания крупно')
   await shot(cap, '08b-tree-whole')
+  await cap.page.mouse.move(5, 5)
   await cap.page.reload()
   await card(cap, 1).waitFor()
   await settle(cap, 600)
@@ -201,6 +226,33 @@ try {
   await settle(cap, 300)
   tree = await treeGeometry(cap.page)
   check(tree.zoom === '100%' && !tree.far && tree.depsOff.length === 0, 'нажатие на проценты возвращает обычный размер')
+
+  // Вид «Карточки»: те же задания текстом. Задание, которое было в окне, остаётся на экране.
+  await card(cap, 44).scrollIntoViewIfNeeded()
+  await settle(cap, 200)
+  const tileAt = middle(await card(cap, 44).boundingBox())
+  await cap.page.getByRole('button', { name: 'Карточки', exact: true }).click()
+  await settle(cap, 400)
+  tree = await treeGeometry(cap.page)
+  const shift = Math.abs(middle(await card(cap, 44).boundingBox()) - tileAt)
+  check((await cap.page.locator('.board.cards .tcard-title').count()) === 84 && (await cap.page.locator('.tcard .ticon').count()) === 0, 'переключатель «Карточки» возвращает карточки с названиями')
+  check(shift < 80, `задание из окна при смене вида остаётся на экране (сдвиг ${shift.toFixed(0)} пикс.)`)
+  check(tree.deps === 70 && tree.depsOff.length === 0 && tree.depsDown.length === 0 && tree.routeDown.length === 0, 'у карточек линии тоже на месте и смотрят вверх')
+  await shot(cap, '08c-tree-cards')
+  await cap.page.getByRole('button', { name: 'Целиком' }).click()
+  await settle(cap, 400)
+  tree = await treeGeometry(cap.page)
+  const inRow = await cap.page.evaluate(() => getComputedStyle(document.querySelector('.tcard')).flexDirection === 'row')
+  check(tree.far && inRow && tree.overflowY <= 1 && tree.depsOff.length === 0, `в мелком масштабе карточки сжаты в строку, и дерево видно целиком (масштаб ${tree.zoom})`)
+  await cap.page.reload()
+  await card(cap, 1).waitFor()
+  await settle(cap, 600)
+  check((await cap.page.locator('.board.cards').count()) === 1, 'выбранный вид запоминается после перезагрузки страницы')
+  await cap.page.getByRole('button', { name: 'Значки', exact: true }).click()
+  await cap.page.locator('.zoom-value').click()
+  await settle(cap, 300)
+  tree = await treeGeometry(cap.page)
+  check((await cap.page.locator('.board.icons .tcard .ticon').count()) === 84 && tree.zoom === '100%' && tree.depsOff.length === 0, 'переключатель «Значки» возвращает плитки')
 
   // ---------- Работа ----------
   step('9. Пчеловод открывает своё задание, отмечает подпункты и закрывает его')
@@ -211,6 +263,7 @@ try {
   const dialog = bee.page.locator('.task-dialog')
   await dialog.waitFor()
   await settle(bee, 400)
+  check((await dialog.locator('.task-head .ticon-lg').count()) === 1 && (await dialog.locator('.task-item').textContent()).startsWith('На значке: '), 'в окне задания стоит его значок и название предмета')
   await shot(bee, '10-task-dialog')
   const boxes = dialog.locator('.subtasks input')
   const subtasks = await boxes.count()
@@ -249,6 +302,7 @@ try {
   await take.click()
   await bee.page.getByRole('heading', { name: /В работе/ }).waitFor()
   await settle(bee)
+  check((await bee.page.locator('.mytask .ticon').count()) === (await bee.page.locator('.mytask').count()), 'у каждой задачи в списке стоит её значок')
   await shot(bee, '11-my-tasks', { fullPage: true })
 
   step('12. Вкладка «Квесты»: этапы ведёт квестовик')

@@ -4,7 +4,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { HITECH } from '../src/data/hitech/index.ts'
 import { GROUP_OF, SUBTASKS } from '../src/data/hitech/extras.ts'
-import { iconFile, TASK_ICONS } from '../src/data/hitech/icons.ts'
+import { TASK_ICONS } from '../src/data/hitech/icons.ts'
+import { iconFile } from '../src/data/icons.ts'
 import { isRoleId } from '../src/data/roles.ts'
 
 const c = HITECH
