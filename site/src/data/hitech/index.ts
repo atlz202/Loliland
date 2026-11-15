@@ -1,5 +1,6 @@
 import type { Catalog, Task } from '../types.ts'
 import { DAYS, EPOCHS, GROUP_OF, GROUPS, NOTES, SUBTASKS } from './extras.ts'
+import { TASK_ICONS } from './icons.ts'
 import { QUEST_TAB, QUESTS } from './quests.ts'
 import { TASKS } from './tasks.ts'
 
@@ -17,6 +18,7 @@ function build(): Catalog {
     if (!group) throw new Error(`Задание ${t.id}: не указана колонка дерева`)
     if (!column.has(group)) throw new Error(`Задание ${t.id}: нет колонки ${group}`)
     for (const d of t.deps) if (!byId.has(d)) throw new Error(`Задание ${t.id}: нет задания ${d}`)
+    if (!TASK_ICONS[t.id]) throw new Error(`Задание ${t.id}: не назначена картинка`)
   }
 
   // Ряд задания внутри эпохи, считая снизу. Идём по списку: задание встаёт в самый нижний свободный ряд
@@ -52,6 +54,7 @@ function build(): Catalog {
   const tasks: Task[] = TASKS.map((t) => ({
     ...t,
     group: GROUP_OF[t.id],
+    icon: { item: TASK_ICONS[t.id][0], name: TASK_ICONS[t.id][1] },
     subtasks: SUBTASKS[t.id] ?? [],
     note: NOTES[t.id],
     opens: TASKS.filter((o) => o.deps.includes(t.id))

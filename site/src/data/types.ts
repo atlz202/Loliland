@@ -39,7 +39,17 @@ export interface TaskBase {
   tbd?: boolean
 }
 
+/** Картинка задания: предмет из игры, по которому задание узнаётся на дереве. */
+export interface TaskIcon {
+  /** Идентификатор предмета как в игре: мод:предмет или мод:предмет:мета. */
+  item: string
+  /** Название предмета в игре. */
+  name: string
+}
+
 export interface Task extends TaskBase {
+  /** У каждого задания своя картинка, повторов нет. */
+  icon: TaskIcon
   /** Колонка дерева. */
   group: string
   subtasks: string[]

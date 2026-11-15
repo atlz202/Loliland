@@ -1,8 +1,10 @@
 // Проверка каталога заданий. Запуск: npm run test:unit
 import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { HITECH } from '../src/data/hitech/index.ts'
 import { GROUP_OF, SUBTASKS } from '../src/data/hitech/extras.ts'
+import { iconFile, TASK_ICONS } from '../src/data/hitech/icons.ts'
 import { isRoleId } from '../src/data/roles.ts'
 
 const c = HITECH
@@ -99,4 +101,35 @@ test('квесты: 27 штук, условия либо квест вкладк
   for (const q of c.quests) if (q.taskId) assert.ok(c.taskById.has(q.taskId), `квест ${q.name}: задание ${q.taskId}`)
   assert.equal(c.quests.filter((q) => q.milestone).length, 7)
   for (const q of c.quests.filter((x) => x.milestone)) assert.ok(q.taskId, `веха ${q.name} без задания`)
+})
+
+test('картинки: у каждого задания свой предмет из игры, повторов нет', () => {
+  const byFile = new Map<string, number>()
+  const byName = new Map<string, number>()
+  for (const t of c.tasks) {
+    const { item, name } = t.icon
+    assert.match(item, /^[A-Za-z0-9_]+:[A-Za-z0-9_.]+(:\d+)?$/, `задание ${t.id}: идентификатор «${item}» записан не как в игре`)
+    assert.ok(name.trim() === name && name, `задание ${t.id}: название предмета`)
+    // Имена файлов сравниваем без учёта регистра: на Windows и macOS такие файлы совпали бы.
+    const file = iconFile(item).toLowerCase()
+    assert.ok(!byFile.has(file), `задания ${byFile.get(file)} и ${t.id}: один и тот же предмет ${item}`)
+    assert.ok(!byName.has(name), `задания ${byName.get(name)} и ${t.id}: одно и то же название «${name}»`)
+    byFile.set(file, t.id)
+    byName.set(name, t.id)
+  }
+  for (const id of Object.keys(TASK_ICONS)) assert.ok(c.taskById.has(Number(id)), `картинка для несуществующего задания ${id}`)
+})
+
+test('картинки: файлы и список текстур относятся только к назначенным предметам', () => {
+  const files = new Set(c.tasks.map((t) => iconFile(t.icon.item)))
+  const items = new Set(c.tasks.map((t) => t.icon.item))
+  const dir = new URL('../src/assets/icons/', import.meta.url)
+  const found = existsSync(dir) ? readdirSync(dir) : []
+  for (const f of found) assert.ok(files.has(f), `лишняя картинка ${f}: такого предмета нет ни у одного задания`)
+  const textures: Record<string, string> = JSON.parse(readFileSync(new URL('../scripts/icon-textures.json', import.meta.url), 'utf8'))
+  for (const [item, path] of Object.entries(textures)) {
+    assert.ok(items.has(item), `текстура для предмета ${item}, которого нет ни у одного задания`)
+    assert.match(path, /^[^/]+\/textures\/.+\.png(#\d+)?$/, `предмет ${item}: путь текстуры`)
+    assert.ok(found.includes(iconFile(item)), `предмет ${item}: текстура записана, а картинки нет, запусти scripts/pull-icons.mjs`)
+  }
 })
