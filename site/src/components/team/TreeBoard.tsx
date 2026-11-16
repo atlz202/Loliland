@@ -806,7 +806,8 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
       <div className="tree-legend muted small">
         {icons ? (
           <>
-            <span>Картинка: предмет из игры, у каждого задания свой. Наведи, чтобы увидеть название и связи, нажми, чтобы открыть описание и подпункты</span>
+            <span>Картинка: предмет из игры, у каждого задания свой. Нажми на неё, чтобы открыть название, описание и подпункты</span>
+            <span className="hover-only">Наведи на картинку, чтобы увидеть название и связи</span>
             {missing > 0 && <span>Число вместо картинки: её ещё не достали из игры ({missing} из {catalog.tasks.length})</span>}
             <span>Рамка плитки: цвет того, кто делает</span>
             <span>Тонкие линии: что после чего, всегда снизу вверх</span>
@@ -832,7 +833,7 @@ export default function TreeBoard({ ctx }: { ctx: TeamCtx }) {
               <i /> в работе
             </span>{' '}
             <span className="tcard-state s-done">✓</span> готово
-            {icons && ', блёклая картинка ждёт других заданий'}
+            {icons && ', без метки: ждёт других заданий'}
           </span>
         )}
       </div>

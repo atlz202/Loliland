@@ -145,6 +145,8 @@ main:has(.team-page) { max-width: 1800px; padding-top: 1.2rem; padding-bottom: 1
 .tree-people .count { font-size: .7rem; color: var(--muted); }
 .tree-note { margin: 0; font-size: .85rem; color: var(--muted); border-left: 3px solid var(--accent); padding-left: .7rem; }
 .tree-legend { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; }
+/* На экране без курсора наводить нечем, поэтому подсказки про наведение там не показываются. */
+@media (hover: none) { .hover-only { display: none; } }
 
 .board-scroll {
   overflow: auto; max-height: 70vh; border: 1px solid var(--line);
@@ -313,9 +315,12 @@ main:has(.team-page) { max-width: 1800px; padding-top: 1.2rem; padding-bottom: 1
 .board.icons .tcard-state i { display: inline-block; width: 8px; height: 8px; box-shadow: 0 0 0 2px rgba(11, 14, 18, .78); }
 .board.icons .tcard-state.s-done { font-size: .8rem; text-shadow: 0 0 3px #0b0e12, 0 0 3px #0b0e12; }
 .board.icons .tcard-state.s-doing i { animation: pulse 1.6s ease-in-out infinite; }
-/* Задание, которое ждёт других, блёклое: сразу видно, что можно брать сейчас. */
-.board.icons .tcard.v-blocked .ticon { filter: saturate(.3) brightness(.75); }
+/* Задание, которое ждёт других, чуть блёклое: видно, что можно брать сейчас, но картинка остаётся узнаваемой. */
+.board.icons .tcard.v-blocked .ticon { filter: saturate(.55) brightness(.85); }
 .board.icons .tcard.v-blocked:hover .ticon, .board.icons .tcard.v-blocked.near .ticon { filter: none; }
+/* Чужие задания при показе пути гаснут слабее, чем карточки с текстом: картинку должно быть видно. */
+.board.icons .tcard.dim { opacity: .62; }
+.board.icons .tcard.dim:hover, .board.icons .tcard.dim.near { opacity: 1; }
 .board.icons .tcard.v-done { background: #17382a; }
 .board.icons .tcard.v-doing { background: #4a3a12; }
 .board.icons .tcard.v-ready { background: #18304d; }
